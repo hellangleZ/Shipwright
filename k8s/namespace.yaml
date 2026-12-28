@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cicd-platform
+  labels:
+    managed-by: shipwright
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shipwright-previews
+  labels:
+    managed-by: shipwright
+    shipwright-env: preview
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shipwright-staging
+  labels:
+    managed-by: shipwright
+    shipwright-env: staging
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shipwright-prod
+  labels:
+    managed-by: shipwright
+    shipwright-env: production
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shipwright-sandboxes
+  labels:
+    managed-by: shipwright
+    shipwright-env: sandbox

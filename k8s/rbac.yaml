@@ -1,0 +1,135 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cicd-control-plane
+  namespace: cicd-platform
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: shipwright-namespace-reader
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: shipwright-namespace-reader-binding
+subjects:
+  - kind: ServiceAccount
+    name: cicd-control-plane
+    namespace: cicd-platform
+roleRef:
+  kind: ClusterRole
+  name: shipwright-namespace-reader
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: shipwright-deployer
+  namespace: shipwright-previews
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["services", "configmaps", "pods", "pods/log"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: shipwright-deployer-previews
+  namespace: shipwright-previews
+subjects:
+  - kind: ServiceAccount
+    name: cicd-control-plane
+    namespace: cicd-platform
+roleRef:
+  kind: Role
+  name: shipwright-deployer
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: shipwright-deployer
+  namespace: shipwright-staging
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["services", "configmaps", "pods", "pods/log"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: shipwright-deployer-staging
+  namespace: shipwright-staging
+subjects:
+  - kind: ServiceAccount
+    name: cicd-control-plane
+    namespace: cicd-platform
+roleRef:
+  kind: Role
+  name: shipwright-deployer
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: shipwright-deployer
+  namespace: shipwright-prod
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["services", "configmaps", "pods", "pods/log"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: shipwright-deployer-prod
+  namespace: shipwright-prod
+subjects:
+  - kind: ServiceAccount
+    name: cicd-control-plane
+    namespace: cicd-platform
+roleRef:
+  kind: Role
+  name: shipwright-deployer
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: shipwright-sandbox-runner
+  namespace: shipwright-sandboxes
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["configmaps", "pods", "pods/log"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: shipwright-sandbox-runner-binding
+  namespace: shipwright-sandboxes
+subjects:
+  - kind: ServiceAccount
+    name: cicd-control-plane
+    namespace: cicd-platform
+roleRef:
+  kind: Role
+  name: shipwright-sandbox-runner
+  apiGroup: rbac.authorization.k8s.io

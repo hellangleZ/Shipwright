@@ -1,0 +1,114 @@
+# Replicas default to one on creation. Omission preserves kubectl scale on subsequent applies.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shipwright-worker
+  namespace: cicd-platform
+  labels:
+    app: shipwright-worker
+spec:
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: shipwright-worker
+  template:
+    metadata:
+      labels:
+        app: shipwright-worker
+    spec:
+      serviceAccountName: cicd-control-plane
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+      - name: worker
+        image: __SHIPWRIGHT_IMAGE__
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8080
+          protocol: TCP
+        env:
+        - name: SHIPWRIGHT_ROUTER_IMAGE
+          value: __SHIPWRIGHT_IMAGE__
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: shipwright-db
+              key: DATABASE_URL
+        - name: CICD_GITLAB_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: cicd-gitlab-secret
+              key: api-token
+        - name: SHIPWRIGHT_MUSE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: cicd-a100-secret
+              key: muse-api-key
+        - name: SHIPWRIGHT_QWEN_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: cicd-a100-secret
+              key: qwen-api-key
+        - name: SHIPWRIGHT_DECISION_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: cicd-a100-secret
+              key: decision-api-key
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '2'
+            memory: 2Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        livenessProbe:
+          httpGet:
+            path: /health/live
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 15
+          timeoutSeconds: 3
+        readinessProbe:
+          httpGet:
+            path: /health/ready
+            port: 8080
+          initialDelaySeconds: 1
+          periodSeconds: 4
+          timeoutSeconds: 3
+        volumeMounts:
+        - name: workspaces
+          mountPath: /data/workspaces
+        args:
+        - worker
+        envFrom:
+        - configMapRef:
+            name: shipwright-config
+        - prefix: SHIPWRIGHT_MODEL_KEY_
+          secretRef:
+            name: shipwright-model-keys
+            optional: true
+      volumes:
+      - name: workspaces
+        emptyDir:
+          sizeLimit: 4Gi
+      terminationGracePeriodSeconds: 120
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app: shipwright-worker
+  revisionHistoryLimit: 5

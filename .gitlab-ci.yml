@@ -1,0 +1,32 @@
+stages: [test]
+
+rust:
+  stage: test
+  image: rust:1-slim-bookworm
+  services:
+    - name: postgres:16-alpine
+      alias: db
+  variables:
+    # This service only exists in the job's isolated network. No deployment credentials.
+    POSTGRES_USER: shipwright_test
+    POSTGRES_PASSWORD: ephemeral-ci-test
+    POSTGRES_DB: shipwright_test
+    DATABASE_URL: postgresql://shipwright_test:ephemeral-ci-test@db:5432/shipwright_test
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends git python3 python3-pytest
+    - rustup component add rustfmt clippy
+  script:
+    - cargo fmt --all -- --check
+    - cargo clippy --locked --all-targets --features integration -- -D warnings
+    - cargo test --locked --features integration --no-fail-fast -- --test-threads=4
+
+portal:
+  stage: test
+  image: node:20-alpine
+  variables:
+    NEXT_TELEMETRY_DISABLED: "1"
+  script:
+    - cd frontend
+    - npm ci --no-audit --no-fund
+    - node scripts/test-api.cjs
+    - npm run build

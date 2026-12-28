@@ -1,0 +1,147 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cicd-control-plane
+  namespace: cicd-platform
+  labels:
+    app: cicd-control-plane
+spec:
+  replicas: 1
+  # Allow Service endpoints to propagate before the previous API pod terminates.
+  minReadySeconds: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: cicd-control-plane
+  template:
+    metadata:
+      labels:
+        app: cicd-control-plane
+    spec:
+      serviceAccountName: cicd-control-plane
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+      - name: api
+        image: __SHIPWRIGHT_IMAGE__
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8080
+          protocol: TCP
+        env:
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: shipwright-db
+              key: DATABASE_URL
+        - name: SHIPWRIGHT_GITLAB_OAUTH_CLIENT_ID
+          valueFrom:
+            secretKeyRef:
+              name: cicd-oauth-secret
+              key: gitlab-client-id
+        - name: SHIPWRIGHT_GITLAB_OAUTH_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: cicd-oauth-secret
+              key: gitlab-client-secret
+        - name: CICD_AUTH_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: cicd-auth-secret
+              key: auth-secret
+        - name: CICD_AUTH_USERS_JSON
+          valueFrom:
+            secretKeyRef:
+              name: cicd-auth-users
+              key: users-json
+        - name: CICD_GITLAB_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: cicd-gitlab-secret
+              key: api-token
+        - name: CICD_GITLAB_WEBHOOK_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: cicd-gitlab-secret
+              key: webhook-secret
+        - name: SHIPWRIGHT_MUSE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: cicd-a100-secret
+              key: muse-api-key
+        - name: SHIPWRIGHT_QWEN_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: cicd-a100-secret
+              key: qwen-api-key
+        - name: SHIPWRIGHT_DECISION_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: cicd-a100-secret
+              key: decision-api-key
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '1'
+            memory: 512Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        livenessProbe:
+          httpGet:
+            path: /health/live
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 15
+          timeoutSeconds: 3
+        readinessProbe:
+          httpGet:
+            path: /health/ready
+            port: 8080
+          initialDelaySeconds: 1
+          periodSeconds: 4
+          timeoutSeconds: 3
+        args:
+        - api
+        envFrom:
+        - configMapRef:
+            name: shipwright-config
+        - prefix: SHIPWRIGHT_MODEL_KEY_
+          secretRef:
+            name: shipwright-model-keys
+            optional: true
+      terminationGracePeriodSeconds: 120
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app: cicd-control-plane
+  revisionHistoryLimit: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cicd-control-plane
+  namespace: cicd-platform
+spec:
+  type: NodePort
+  selector:
+    app: cicd-control-plane
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
+    nodePort: 30080

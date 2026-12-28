@@ -1,0 +1,35 @@
+# Replace example hosts with your own service endpoints before deploying.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shipwright-config
+  namespace: cicd-platform
+data:
+  CICD_ENVIRONMENT: production
+  CICD_DEV_WORKSPACE_ROOT: /data/workspaces
+  CICD_GITLAB_URL: http://gitlab.example.com:8088
+  CICD_GITLAB_PUBLIC_URL: http://gitlab.example.com:8088
+  CICD_WEBHOOK_CALLBACK_URL: http://shipwright.example.com:30080/webhooks/gitlab
+  SHIPWRIGHT_PUBLIC_BASE_URL: http://shipwright.example.com:30080
+  SHIPWRIGHT_MUSE_BASE_URL: http://models.example.com:8000/v1
+  SHIPWRIGHT_MUSE_MODEL: meta-models/Muse-Glimmer-1.5-30B
+  SHIPWRIGHT_QWEN_BASE_URL: http://models.example.com:8001/v1
+  SHIPWRIGHT_QWEN_MODEL: Qwen/Qwen4-35B-A3B
+  SHIPWRIGHT_DECISION_URL: http://models.example.com:8031/decide
+  SHIPWRIGHT_EMBED_URL: http://models.example.com:8000/v1/embeddings
+  SHIPWRIGHT_EMBED_MODEL: jinaai/jina-embeddings-v5-omni-small
+  SHIPWRIGHT_RERANK_URL: http://models.example.com:8000/v1/rerank
+  SHIPWRIGHT_RERANK_MODEL: jinaai/jina-reranker-v3.5
+  SHIPWRIGHT_QDRANT_URL: http://models.example.com:8000/qdrant
+  SHIPWRIGHT_QDRANT_PREFIX: byrag_cicd
+  SHIPWRIGHT_NEO4J_URL: http://models.example.com:8000/neo4j/db/neo4j/tx/commit
+  SHIPWRIGHT_K8S_SANDBOX_NAMESPACE: shipwright-sandboxes
+  SHIPWRIGHT_GITLAB_OAUTH_REDIRECT_URI: http://shipwright.example.com:3000/login
+  CICD_AUTH_TOKEN_TTL_SECONDS: '86400'
+  SHIPWRIGHT_DB_POOL_SIZE: '8'
+  SHIPWRIGHT_REVIEW_EFFORT: xhigh
+  SHIPWRIGHT_CODING_EFFORT: xhigh
+  # Preserve the identity of the original embedding collections across default changes.
+  SHIPWRIGHT_LEGACY_EMBED_MODEL: jinaai/jina-embeddings-v5-omni-small
+  SHIPWRIGHT_MODEL_PROVIDERS_JSON: '[]'
+  SHIPWRIGHT_WORKER_CONCURRENCY: '2'

@@ -1,0 +1,121 @@
+# One writer, local-path persistence. This does not provide host failover.
+apiVersion: v1
+kind: Service
+metadata: { name: shipwright-postgres, namespace: cicd-platform }
+spec:
+  type: ClusterIP
+  selector: { app: shipwright-postgres }
+  ports:
+    - { name: postgres, port: 5432, targetPort: 5432 }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: shipwright-initdb, namespace: cicd-platform }
+data:
+  01-shipwright.sql: |
+    \getenv app_password SHIPWRIGHT_DB_PASSWORD
+    CREATE ROLE shipwright LOGIN PASSWORD :'app_password';
+    CREATE DATABASE shipwright OWNER shipwright;
+    REVOKE ALL ON DATABASE shipwright FROM PUBLIC;
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: shipwright-postgres, namespace: cicd-platform }
+spec:
+  replicas: 1
+  serviceName: shipwright-postgres
+  selector:
+    matchLabels: { app: shipwright-postgres }
+  template:
+    metadata:
+      labels: { app: shipwright-postgres }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 90
+      containers:
+        - name: postgres
+          image: docker.io/library/postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+          imagePullPolicy: IfNotPresent
+          args: ["-c","max_connections=120","-c","shared_buffers=256MB"]
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: shipwright-postgres-init, key: POSTGRES_PASSWORD } }
+            - name: SHIPWRIGHT_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: shipwright-db, key: PGPASSWORD } }
+          ports: [{ containerPort: 5432, name: postgres }]
+          startupProbe:
+            exec: { command: ["pg_isready","-h","127.0.0.1","-d","shipwright","-U","shipwright"] }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec: { command: ["pg_isready","-h","127.0.0.1","-d","shipwright","-U","shipwright"] }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits: { cpu: "2", memory: 2Gi }
+          volumeMounts:
+            - { name: database, mountPath: /var/lib/postgresql/data }
+            - { name: initdb, mountPath: /docker-entrypoint-initdb.d, readOnly: true }
+      volumes:
+        - name: initdb
+          configMap: { name: shipwright-initdb }
+  volumeClaimTemplates:
+    - metadata: { name: database }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 20Gi } }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: shipwright-backups, namespace: cicd-platform }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 20Gi } }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: shipwright-pg-backup, namespace: cicd-platform }
+spec:
+  schedule: "10 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext: { runAsUser: 70, runAsGroup: 70, fsGroup: 70 }
+          containers:
+            - name: dump
+              image: docker.io/library/postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+              imagePullPolicy: IfNotPresent
+              env:
+                - { name: PGHOST, value: shipwright-postgres }
+                - { name: PGUSER, value: shipwright }
+                - { name: PGDATABASE, value: shipwright }
+                - name: PGPASSWORD
+                  valueFrom: { secretKeyRef: { name: shipwright-db, key: PGPASSWORD } }
+              command:
+                - sh
+                - -ec
+                - |
+                  umask 077
+                  file=/backups/shipwright-$(date -u +%Y%m%dT%H%M%SZ).dump
+                  trap 'rm -f "$file.partial"' EXIT
+                  pg_dump --no-owner -Fc -f "$file.partial"
+                  pg_restore --list "$file.partial" >/dev/null
+                  mv "$file.partial" "$file"
+                  find /backups -name 'shipwright-*.dump' -mtime +6 -exec rm -f {} \;
+                  ls -lh "$file"
+              volumeMounts: [{ name: backups, mountPath: /backups }]
+          volumes:
+            - name: backups
+              persistentVolumeClaim: { claimName: shipwright-backups }
